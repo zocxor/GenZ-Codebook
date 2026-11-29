@@ -56,11 +56,6 @@ jobs:
           fi
           echo "Project folder: $DIR"
           echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
-      - name: Force Google test ads in the debug build
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          printf '%s\n' '// Set to true by the Android Debug APK workflow so the debug build always requests Google test ads, even if __DEV__ is off in the bundled build. Default false: release/internal builds use the production unit.' 'export const FORCE_TEST_ADS = true;' > src/buildFlags.ts
-          cat src/buildFlags.ts
       - name: Validate inputs
         run: '[[ "$ABIS" =~ ^(arm64-v8a|armeabi-v7a|x86|x86_64)(,(arm64-v8a|armeabi-v7a|x86|x86_64))*$ ]] || { echo "Invalid ABI list"; exit 1; }'
       - uses: actions/setup-node@v4
@@ -77,6 +72,11 @@ jobs:
       - name: Quality gates
         working-directory: ${{ env.PROJECT_DIR }}
         run: npm run typecheck && npm test && node scripts/security-scan.mjs
+      - name: Force Google test ads in the debug build
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          printf '%s\n' '// Set to true by the Android Debug APK workflow so the debug build always requests Google test ads, even if __DEV__ is off in the bundled build. Default false: release/internal builds use the production unit.' 'export const FORCE_TEST_ADS = true;' > src/buildFlags.ts
+          cat src/buildFlags.ts
       - uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK (uses Google test banner ads)
         working-directory: ${{ env.PROJECT_DIR }}/android
