@@ -7,6 +7,8 @@ name: Android Debug APK
 # (ca-app-pub-3671059371301996/4106411636). The production unit is untouched
 # and still used by every release/internal build. For testing only — never
 # publish a debug APK to Play. Signed with the default debug key; sideload it.
+# The APK is standalone: the JS bundle is embedded (debuggableVariants = [] in
+# android/app/build.gradle), so it runs without Metro or a USB connection.
 # Uses the committed project at the repository root, with a ZIP fallback.
 on:
   workflow_dispatch:
@@ -81,6 +83,7 @@ jobs:
           AAPT="$BT/aapt2"; [ -x "$AAPT" ] || AAPT="$BT/aapt"
           { "$BT/apksigner" verify --print-certs "$APK" | sed -n "1,4p"; "$AAPT" dump badging "$APK" | grep -E "^package:|uses-permission"; ls -la "$APK"; sha256sum "$APK"; } | tee apk-report.txt
           grep -Fq "package: name='com.genzmode.app' versionCode='$VERSION_CODE'" apk-report.txt
+          unzip -l "$APK" | grep -q "assets/index.android.bundle" || { echo "::error::APK has no bundled JS (assets/index.android.bundle missing) — debug build did not bundle"; exit 1; }
           if grep -E "permission.(CAMERA|RECORD_AUDIO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|USE_BIOMETRIC|USE_FINGERPRINT)'" apk-report.txt; then echo "::error::Unexpected dangerous permission in APK"; exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
