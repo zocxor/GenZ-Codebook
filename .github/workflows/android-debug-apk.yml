@@ -4,9 +4,12 @@ name: Android Debug APK
 # A debug build sets __DEV__ to true, so IS_DEV is true and the Codebook
 # banner uses Google's official test adaptive banner unit
 # (TestIds.ADAPTIVE_BANNER) instead of the production unit
-# (ca-app-pub-3671059371301996/4106411636). The production unit is untouched
-# and still used by every release/internal build. For testing only — never
-# publish a debug APK to Play. Signed with the default debug key; sideload it.
+# (ca-app-pub-3671059371301996/4106411636). This workflow ALSO forces test
+# ads via src/buildFlags.ts (FORCE_TEST_ADS = true), so the debug banner
+# requests the test unit even if __DEV__ is off in the bundled build.
+# The production unit is untouched and still used by every release/internal
+# build. For testing only — never publish a debug APK to Play. Signed with
+# the default debug key; sideload it.
 # The APK is standalone: the JS bundle is embedded (debuggableVariants = [] in
 # android/app/build.gradle), so it runs without Metro or a USB connection.
 # Uses the committed project at the repository root, with a ZIP fallback.
@@ -53,6 +56,11 @@ jobs:
           fi
           echo "Project folder: $DIR"
           echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+      - name: Force Google test ads in the debug build
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          printf '%s\n' '// Set to true by the Android Debug APK workflow so the debug build always requests Google test ads, even if __DEV__ is off in the bundled build. Default false: release/internal builds use the production unit.' 'export const FORCE_TEST_ADS = true;' > src/buildFlags.ts
+          cat src/buildFlags.ts
       - name: Validate inputs
         run: '[[ "$ABIS" =~ ^(arm64-v8a|armeabi-v7a|x86|x86_64)(,(arm64-v8a|armeabi-v7a|x86|x86_64))*$ ]] || { echo "Invalid ABI list"; exit 1; }'
       - uses: actions/setup-node@v4
