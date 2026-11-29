@@ -1,0 +1,87 @@
+name: Android Debug APK
+# Actions → "Android Debug APK" → Run workflow.
+# Builds a DEBUG apk (assembleDebug) from the project ZIP at the repo root.
+# A debug build sets __DEV__ to true, so IS_DEV is true and the Codebook
+# banner uses Google's official test adaptive banner unit
+# (TestIds.ADAPTIVE_BANNER) instead of the production unit
+# (ca-app-pub-3671059371301996/4106411636). The production unit is untouched
+# and still used by every release/internal build. For testing only — never
+# publish a debug APK to Play. Signed with the default debug key; sideload it.
+# Uses the committed project at the repository root, with a ZIP fallback.
+on:
+  workflow_dispatch:
+    inputs:
+      abis:
+        description: 'APK CPU architectures (arm64-v8a = almost all phones since 2017; add ,armeabi-v7a for very old phones)'
+        default: 'arm64-v8a'
+        required: true
+permissions:
+  contents: read
+
+jobs:
+  debug-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      ABIS: ${{ inputs.abis }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate project source
+        shell: bash
+        run: |
+          DIR="$GITHUB_WORKSPACE"
+          if ! { [ -f "$DIR/package-lock.json" ] && [ -f "$DIR/android/gradlew" ]; }; then
+            mapfile -d '' archives < <(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -iname '*.zip' -print0)
+            if [ "${#archives[@]}" -ne 1 ]; then
+              echo "::error::Commit the extracted project at the repository root, or keep exactly one project ZIP there."
+              exit 1
+            fi
+            mkdir -p "$RUNNER_TEMP/genz-source"
+            unzip -q "${archives[0]}" -d "$RUNNER_TEMP/genz-source"
+            DIR=
+            while IFS= read -r -d '' candidate; do
+              DIR="$(dirname "$candidate")"
+              if [ -f "$DIR/package-lock.json" ] && [ -f "$DIR/android/gradlew" ]; then break; fi
+              DIR=
+            done < <(find "$RUNNER_TEMP/genz-source" -maxdepth 3 -type f -name package-lock.json -print0)
+            if [ -z "$DIR" ]; then
+              echo "::error::Project source was not found in the archive."
+              exit 1
+            fi
+          fi
+          echo "Project folder: $DIR"
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+      - name: Validate inputs
+        run: '[[ "$ABIS" =~ ^(arm64-v8a|armeabi-v7a|x86|x86_64)(,(arm64-v8a|armeabi-v7a|x86|x86_64))*$ ]] || { echo "Invalid ABI list"; exit 1; }'
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: android-actions/setup-android@v3
+        with: {packages: 'platform-tools'}
+      - name: Install Android SDK components
+        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "build-tools;35.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Quality gates
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npm run typecheck && npm test && node scripts/security-scan.mjs
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build debug APK (uses Google test banner ads)
+        working-directory: ${{ env.PROJECT_DIR }}/android
+        run: chmod +x gradlew && ./gradlew assembleDebug -PreactNativeArchitectures="$ABIS" -Pexpo.useLegacyPackaging=true --no-daemon
+      - name: Collect and verify debug APK
+        shell: bash
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out" && cp android/app/build/outputs/apk/debug/*.apk "$GITHUB_WORKSPACE/out/"
+          VERSION_CODE=$(node -p "require('./app.json').expo.android.versionCode")
+          cd "$GITHUB_WORKSPACE/out"; APK=$(ls *.apk | head -1); BT="$ANDROID_HOME/build-tools/36.0.0"
+          AAPT="$BT/aapt2"; [ -x "$AAPT" ] || AAPT="$BT/aapt"
+          { "$BT/apksigner" verify --print-certs "$APK" | sed -n "1,4p"; "$AAPT" dump badging "$APK" | grep -E "^package:|uses-permission"; ls -la "$APK"; sha256sum "$APK"; } | tee apk-report.txt
+          grep -Fq "package: name='com.genzmode.app' versionCode='$VERSION_CODE'" apk-report.txt
+          if grep -E "permission.(CAMERA|RECORD_AUDIO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|USE_BIOMETRIC|USE_FINGERPRINT)'" apk-report.txt; then echo "::error::Unexpected dangerous permission in APK"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: genz-code-debug-apk, path: out/, if-no-files-found: warn, retention-days: 14}
