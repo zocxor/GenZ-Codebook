@@ -94,7 +94,7 @@ jobs:
       - name: Test community payments and scheduling
         if: ${{ inputs.target == 'everything' || inputs.target == 'functions' || inputs.target == 'daily-code' || inputs.target == 'community' }}
         working-directory: ${{ env.PROJECT_DIR }}
-        run: npx --yes firebase-tools@15 emulators:exec --only auth,firestore --project demo-genz-feature-core "node --test --test-concurrency=1 functions/tests/community-features.test.cjs functions/tests/vps-api.test.cjs functions/tests/cloud-callable.test.cjs functions/tests/messaging.test.cjs functions/tests/messaging-realtime.test.cjs functions/tests/credits-daily.fake.test.cjs functions/tests/play-purchases.fake.test.cjs"
+        run: npx --yes firebase-tools@15 emulators:exec --only auth,firestore --project demo-genz-feature-core "node --test --test-concurrency=1 functions/tests/admin-notifications.test.cjs functions/tests/community-features.test.cjs functions/tests/vps-api.test.cjs functions/tests/cloud-callable.test.cjs functions/tests/messaging.test.cjs functions/tests/messaging-realtime.test.cjs functions/tests/credits-daily.fake.test.cjs functions/tests/play-purchases.fake.test.cjs"
       - name: Load deploy credentials
         env:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -111,8 +111,8 @@ jobs:
             rules-and-indexes) ONLY="firestore:rules,firestore:indexes" ;;
             admin-portal) ONLY="hosting" ;;
             functions) ONLY="functions" ;;
-            daily-code) ONLY="firestore:rules,firestore:indexes,functions:communityFeature,functions:publishDailyCodes,hosting" ;;
-            community) ONLY="firestore:rules,firestore:indexes,functions:communityFeature,functions:deliverInboxAlert,functions:publishDailyCodes,functions:cleanupContributions,functions:admobReward,hosting" ;;
+            daily-code) ONLY="firestore:rules,firestore:indexes,functions:communityFeature,functions:publishDailyCodes,functions:notifyAdminOnSubmission,functions:notifyAdminOnReport,functions:notifyAdminOnChatReport,functions:notifyAdminOnFeedback,functions:notifyAdminOnPostReport,functions:notifyAdminOnRegistration,hosting" ;;
+            community) ONLY="firestore:rules,firestore:indexes,functions:communityFeature,functions:deliverInboxAlert,functions:publishDailyCodes,functions:cleanupContributions,functions:admobReward,functions:notifyAdminOnSubmission,functions:notifyAdminOnReport,functions:notifyAdminOnChatReport,functions:notifyAdminOnFeedback,functions:notifyAdminOnPostReport,functions:notifyAdminOnRegistration,hosting" ;;
             everything) ONLY="firestore:rules,firestore:indexes,hosting,functions" ;;
             *) echo "Unknown deployment target: $TARGET"; exit 1 ;;
           esac
